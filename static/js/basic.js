@@ -1386,7 +1386,7 @@ $WH.g_setTooltipLevel = function(tooltip, level) {
             return Math.trunc(value);
         if (precision === '1')
             return (Math.round((value + Number.EPSILON) * 10) / 10).toFixed(1);
-        return Math.round(value); // Existing markers retain their original rounding.
+        return Math.floor(value); // Integer scaling truncates; explicit decimal formats remain supported.
     }
 
     // Retrieve tooltip's global information
