@@ -69,7 +69,7 @@ try {
     $db->query('GRANT SELECT ON aowow_security_test_schema.* TO %s@%s', 'aowow_schema_reader', '%');
     $reader = new DibiConnection(array_replace($options, ['username' => 'aowow_schema_reader']));
     $report = SchemaValidator::inspect($reader, $root.'/setup/sql/01-db_structure.sql');
-    check($report['expected'] === 110 && $report['checked'] === 110 && !$report['issues'], 'Full fresh schema matches real SHOW CREATE TABLE: '.json_encode($report['issues']));
+    check($report['expected'] === 116 && $report['checked'] === 116 && !$report['issues'], 'Full fresh schema matches real SHOW CREATE TABLE: '.json_encode($report['issues']));
 
     // Real partial-column signup INSERT needs defaults/nullability that old schemas can lack.
     preg_match('/qry\(\x27(INSERT INTO ::account .*?)\x27,\s*\n/s', file_get_contents($root.'/endpoints/account/signup.php'), $signup);
@@ -103,16 +103,16 @@ try {
     $config = ['host'=>'127.0.0.1', 'port'=>$port, 'user'=>'aowow_schema_reader', 'pass'=>'', 'db'=>'aowow_security_test_schema', 'prefix'=>'aowow_'];
     file_put_contents($temp.'/config/config.php', '<?php $AoWoWconf = '.var_export(['aowow'=>$config], true).';');
     [$code, $out] = invoke($temp, ['--validate-schema']);
-    check($code === 0 && str_contains($out, '110/110 reference tables compared; 0 differences'), 'Real kernel/entrypoint needs only SELECT and no world DB, config load or extracted inputs: '.$out);
+    check($code === 0 && str_contains($out, '116/116 reference tables compared; 0 differences'), 'Real kernel/entrypoint needs only SELECT and no world DB, config load or extracted inputs: '.$out);
     check(snapshot() == $before, 'Successful validation preserves accounts/content/uploads, config/maintenance, marker, journal and errors');
 
     // The quest generator creates this permanent table inline, outside TrDBCcopy.
     $db->query('CREATE TABLE ::questxp (id int PRIMARY KEY, Field1 int NOT NULL)');
     $db->query('INSERT INTO ::questxp VALUES (80, 22000)');
     $report = SchemaValidator::inspect($reader, $root.'/setup/sql/01-db_structure.sql');
-    check($report['checked'] === 110 && !$report['issues'] && $report['generated'] === ['aowow_questxp'=>'questxp'], 'Completed quest regeneration does not produce false schema drift for its permanent XP table');
+    check($report['checked'] === 116 && !$report['issues'] && $report['generated'] === ['aowow_questxp'=>'questxp'], 'Completed quest regeneration does not produce false schema drift for its permanent XP table');
     [$code, $out] = invoke($temp, ['--validate-schema']);
-    check($code === 0 && str_contains($out, '110/110 reference tables compared; 0 differences') &&
+    check($code === 0 && str_contains($out, '116/116 reference tables compared; 0 differences') &&
         str_contains($out, '1 declared DBC-copy tables recognized'), 'SELECT-only real CLI recognizes the inline quest XP table without loading game inputs: '.$out);
     check(snapshot() == $before && (int)$db->query('SELECT Field1 FROM ::questxp WHERE id=80')->fetchSingle() === 22000, 'Quest XP classification changes neither generated rewards nor retained application data');
 
@@ -136,7 +136,6 @@ try {
     $db->query('CREATE TABLE unrelated_fixture (id int)');
     $db->query('CREATE TABLE dbc_fixture (id int)');
     $db->query('CREATE TABLE ::dungeonmap (id int)');
-    $db->query('CREATE TABLE ::soundemitters (id int)');
     $report = SchemaValidator::inspect($reader, $root.'/setup/sql/01-db_structure.sql');
     foreach ([['aowow_spell', 'column rank_loc0', 'nullable differs'], ['aowow_items', 'index idx_model', 'missing'],
         ['aowow_items', 'index fixture_index', 'extra'], ['aowow_account_favorites', 'foreign key FK_acc_favorites', 'delete rule differs'],
@@ -144,10 +143,10 @@ try {
         check(in_array($issue, $report['issues'], true), 'Detect actual table/column/index/FK drift');
     check(!in_array('unrelated_fixture', array_column($report['issues'],0), true) && !in_array('dbc_fixture', array_column($report['issues'],0), true), 'Other table namespaces are excluded');
     ksort($report['generated']);
-    check($report['generated'] === ['aowow_dungeonmap'=>'dungeonmap', 'aowow_questxp'=>'questxp', 'aowow_soundemitters'=>'soundemitters'] &&
+    check($report['generated'] === ['aowow_dungeonmap'=>'dungeonmap', 'aowow_questxp'=>'questxp'] &&
         !in_array('aowow_dungeonmap', array_column($report['issues'],0), true), 'Real DBC-copy tables are recognized separately without pretending to validate their absent reference structures');
     [$code, $out] = invoke($temp, ['--validate-schema']);
-    check($code === 1 && str_contains($out, '3 declared DBC-copy tables recognized') && str_contains($out, 'aowow_spell:') &&
+    check($code === 1 && str_contains($out, '2 declared DBC-copy tables recognized') && str_contains($out, 'aowow_spell:') &&
         !str_contains($out, 'column rank_loc0:'), 'Real CLI produces compact summaries and keeps structural failures visible');
 
     // Prefix translation applies to both table names and FK targets, never to literal defaults.

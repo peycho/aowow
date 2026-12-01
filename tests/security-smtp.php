@@ -29,7 +29,14 @@ namespace {
         $ctx=stream_context_create(['ssl'=>['local_cert'=>$fixture.'/ca.pem','local_pk'=>$fixture.'/key.pem']]);
         $server=stream_socket_server('tcp://127.0.0.1:0',$errno,$error,STREAM_SERVER_BIND | STREAM_SERVER_LISTEN,$ctx);
         if (!$server) exit(1);
-        file_put_contents($fixture.'/ready',substr(strrchr(stream_socket_get_name($server,false),':'),1));
+        $port=substr(strrchr(stream_socket_get_name($server,false),':'),1);
+        if (($argv[4] ?? '')==='staged') {
+            // Reproduce creation before publication, including a valid-looking partial port.
+            file_put_contents($fixture.'/ready',''); usleep(100000);
+            file_put_contents($fixture.'/ready',substr($port,0,1)); usleep(100000);
+        }
+        file_put_contents($fixture.'/ready.tmp',$port."\n");
+        rename($fixture.'/ready.tmp',$fixture.'/ready');
         $client=stream_socket_accept($server,15);
         $capture=['commands'=>[], 'secure'=>false, 'auth'=>null, 'data'=>''];
         if (!$client) exit(1);
@@ -70,7 +77,8 @@ namespace {
                 } else @fwrite($client,"502 unsupported\r\n");
             }
         } finally {
-            file_put_contents($fixture.'/capture',json_encode($capture,JSON_THROW_ON_ERROR));
+            file_put_contents($fixture.'/capture.tmp',json_encode($capture,JSON_THROW_ON_ERROR));
+            rename($fixture.'/capture.tmp',$fixture.'/capture');
             fclose($client); fclose($server);
         }
         exit;
@@ -110,21 +118,28 @@ namespace {
         check(proc_close($process)===0,'Mail worker exits without an uncaught error');
         return [json_decode($out,true,flags:JSON_THROW_ON_ERROR),$err,microtime(true)-$start];
     }
-    function relay(string $mode, array $overrides=[]) : array {
+    function relay(string $mode, array $overrides=[], string $publication='atomic') : array {
         global $fixture,$workers;
         foreach (['ready','capture'] as $file) if (is_file($fixture.'/'.$file)) unlink($fixture.'/'.$file);
-        $server=proc_open([PHP_BINARY,__FILE__,'--server',$fixture,$mode],[['pipe','r'],['file',$fixture.'/server.log','a'],['file',$fixture.'/server.log','a']],$pipes);
+        $server=proc_open([PHP_BINARY,__FILE__,'--server',$fixture,$mode,$publication],[['pipe','r'],['file',$fixture.'/server.log','a'],['file',$fixture.'/server.log','a']],$pipes);
         fclose($pipes[0]); $workers[]=$server;
         $deadline=microtime(true)+3;
-        while (!is_file($fixture.'/ready') && microtime(true)<$deadline) usleep(10000);
-        check(is_file($fixture.'/ready'),'Loopback SMTP fixture ready');
-        $config=['transport'=>'smtp','host'=>'localhost','port'=>(int)file_get_contents($fixture.'/ready'),
+        $port=null;
+        while (microtime(true)<$deadline) {
+            if (is_file($fixture.'/ready') && preg_match('/^([1-9][0-9]{0,4})\n$/D',file_get_contents($fixture.'/ready'),$match) && (int)$match[1]<=65535) {
+                $port=(int)$match[1]; break;
+            }
+            if (!proc_get_status($server)['running']) break;
+            usleep(10000);
+        }
+        check($port!==null,'Loopback SMTP fixture ready ('.$mode.')');
+        $config=['transport'=>'smtp','host'=>'localhost','port'=>$port,
             'encryption'=>$mode==='ssl'?'ssl':'tls','auth'=>true,'username'=>'USER_SENTINEL','password'=>'PASSWORD_SENTINEL',
             'auth_type'=>'LOGIN','timeout'=>1,'command_timeout'=>1,'ca_file'=>$fixture.'/ca.pem'];
         [$result,$err,$elapsed]=send(array_replace($config,$overrides));
         $deadline=microtime(true)+6;
         while (!is_file($fixture.'/capture') && microtime(true)<$deadline) usleep(10000);
-        check(is_file($fixture.'/capture'),'SMTP capture completed');
+        check(is_file($fixture.'/capture'),'SMTP capture completed ('.$mode.')');
         $capture=json_decode(file_get_contents($fixture.'/capture'),true,flags:JSON_THROW_ON_ERROR);
         check(!$result['native'],'SMTP never falls back to native mail');
         check(!str_contains($err,'PASSWORD_SENTINEL') && !str_contains($err,'USER_SENTINEL') &&
@@ -173,6 +188,9 @@ namespace {
             check(str_contains(mb_decode_mimeheader($capture['data']),'Fixture ✨'),'Non-ASCII subject survives MIME encoding');
             check(count(array_filter($capture['commands'],fn($command)=>$command==='DATA'))===1,'Successful mail is submitted exactly once');
         }
+        [$result,$capture,$err]=relay('tls',[],'staged');
+        check($result['success'] && $err==='' && $capture['auth']===['USER_SENTINEL','PASSWORD_SENTINEL',true],
+            'Empty and partial ready files are ignored until the complete port is published');
         [$result,$capture]=relay('plain',['encryption'=>'none','auth'=>false]);
         check($result['success'] && $capture['auth']===null && !$capture['secure'],'Explicit unauthenticated local relay works without authentication');
         check(str_contains($capture['data'],'contact@example.test'),'Absent SMTP sender overrides retain CONTACT_EMAIL');

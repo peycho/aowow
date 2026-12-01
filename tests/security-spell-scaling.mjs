@@ -27,6 +27,9 @@ for (const {tooltip, level, expected} of fixtures) {
 }
 for (const [tooltip, expected] of [
     ['<!--ppl1:80:100:200-->120<!--?1:1:80:11-->', 140],
+    ['<!--ppl1:80:100:299-->120<!--?1:1:80:11-->', 159],
+    ['<!--ppl1:80:100:299:f:1-->120<!--?1:1:80:11-->', 159.8],
+    ['<!--pts1:1.55-->1<!--?1:1:80:1:1:1-->', 32],
     ['<!--pts1:100-->100<!--?1:1:80:1:1:1-->', 2100]
 ]) {
     assert.equal(renderedAmount(context.$WH.g_setTooltipLevel(tooltip, 21)), expected);

@@ -80,7 +80,7 @@ $fixture=$root.'/tests/fixtures/schema-before-reconciliation.sql';
 $updateDir=$temp.'/setup/sql/updates';
 // Retain the pre-November reference for repeated historical reconciliation tests.
 // The complete November upgrade and current-schema parity are checked separately below.
-$historicalSql=file_get_contents($root.'/setup/sql/01-db_structure.sql');
+$historicalSql=file_get_contents($root.'/tests/fixtures/schema-before-spawns.sql');
 $historicalSql=preg_replace('/^DROP TABLE IF EXISTS `aowow_spell_timing_legacy`;.*?^\) ENGINE=.*?;\n/ms','',$historicalSql);
 foreach (['pvpFlags','flags','comment','rewardXPId','minFactionId','minReputation'] as $column) {
     $table=match($column){'pvpFlags'=>'creature','flags'=>'factiontemplate','comment'=>'objectdifficulty','rewardXPId'=>'quests',default=>'spell'};
@@ -131,7 +131,7 @@ CLISetup::registerUtility(new class extends UtilityScript {
     }
     public function run(array &$args):bool {
         $tasks=(array)$args['doSql'];
-        if(array_diff($tasks,['items','stats','spell','taxi','teamcontributionpoints','itemenchantmentcondition','factions','creature','quests','spellrange','spellduration','spellcasttimes']) || Cfg::get('MAINTENANCE')!==1)
+        if(array_diff($tasks,['items','stats','spell','taxi','teamcontributionpoints','itemenchantmentcondition','factions','creature','quests','spellrange','spellduration','spellcasttimes','spawns','objects','areatrigger']) || Cfg::get('MAINTENANCE')!==1)
             throw new \RuntimeException('Unexpected schema fixture generation request');
         file_put_contents('sql-tasks.jsonl',json_encode($tasks,JSON_THROW_ON_ERROR)."\n",FILE_APPEND);
         $args['doneSql']=$tasks;
@@ -145,7 +145,7 @@ PHP);
     mkdir($temp.'/static/uploads/screenshots/normal',0700,true);file_put_contents($temp.'/static/uploads/screenshots/normal/1001.jpg','SYNTHETIC_UPLOAD_BYTES');
     resetSchema($fixture);
     $db->query("UPDATE ::dbversion SET date=1791244800, part=1");
-    $before=SchemaValidator::inspect($db,$root.'/setup/sql/01-db_structure.sql');
+    $before=SchemaValidator::inspect($db,$historicalReference);
     check($before['checked']===108 && count($before['issues'])>500,'Historical definitions reproduce broad schema drift against the corrected baseline');
     $targets=SchemaUpdate::targets(file_get_contents($migration));
     check(count($targets)===52 && array_sum(array_map(fn($t)=>count($t['columns']),$targets))===526,'Entire reviewed reconciliation definition is parsed');
@@ -397,7 +397,7 @@ PHP);
     [$code,$out]=invoke($temp);
     check($code===0,'Real --update completes the full November upgrade: '.$out);
     $after=SchemaValidator::inspect($db,$root.'/setup/sql/01-db_structure.sql');
-    check($after['checked']===110 && !$after['issues'],'All 110 current table definitions converge exactly: '.json_encode($after['issues']));
+    check($after['checked']===116 && !$after['issues'],'All 116 current table definitions converge exactly: '.json_encode($after['issues']));
     check($db->query('SELECT castTime,duration FROM ::spell_timing_legacy WHERE id=1001')->fetch()->toArray()===['castTime'=>1.5,'duration'=>-1], 'Full upgrade preserves legacy timing values in the archive');
     check($db->query('SELECT description_loc0 FROM ::spell WHERE id=1001')->fetchSingle()==='Preserved spell text' &&
         $db->query('SELECT username FROM ::account WHERE id=1001')->fetchSingle()==='November fixture','Full upgrade retains spell content and account ownership');
@@ -406,7 +406,7 @@ PHP);
     check(!array_diff(['teamcontributionpoints','itemenchantmentcondition','factions','creature','quests','spellrange','spellduration','spellcasttimes'],$tasks),'Full update dispatches every November SQL generator');
     check(!$db->query('SELECT `sql` FROM ::dbversion')->fetchSingle() && !$db->query('SELECT build FROM ::dbversion')->fetchSingle(),'Full update acknowledges completed SQL and build tasks');
     resetSchema($root.'/setup/sql/01-db_structure.sql');
-    check(!SchemaValidator::inspect($db)['issues'],'Current fresh installation matches the same 110-table reference');
+    check(!SchemaValidator::inspect($db)['issues'],'Current fresh installation matches the same 116-table reference');
     SqlUpdate::apply($db,$updateDir);
     check(!(int)$db->query('SELECT COUNT(*) FROM ::sql_update_journal')->fetchSingle(),'Current fresh marker skips all included migrations');
     echo 'PASS: '.$checks.' guarded reconciliation/parity/community/enum/concurrency checks ('.$db->query('SELECT VERSION()')->fetchSingle().")\n";

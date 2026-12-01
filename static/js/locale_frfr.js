@@ -329,7 +329,8 @@ var mn_objects = [
     [-9, "Objets interactifs"],
     [-6, "Outils"],
     [ 6, "Pièges"],
-    [-2, "Quêtes"]
+    [-2, "Quêtes"],
+    [15, "Transports"]
 ];
 
 var mn_quests = [
@@ -1468,6 +1469,7 @@ var g_object_types = {
        9: 'Livre',
        3: 'Conteneur',
        6: 'Piège',
+      15: 'Transport',
       19: 'Boîte aux lettres',
       25: 'Banc de poissons',
     '-2': 'Quête',
@@ -4014,7 +4016,7 @@ var LANG = {
             [17, "Unaffected by school immunities"], [18, "Cannot be autocast by pet"],
             [19, "Unknown attribute 18@Attr1"], [20, "Cannot be self-cast"],
             [21, "Requires combo points (type 1)"], [22, "Unknown attribute 21@Attr1"],
-            [23, "Requires combo points (type 2)"], [24, "Unknwon attribute 23@Attr1"],
+            [23, "Requires combo points (type 2)"], [24, "Unknown attribute 23@Attr1"],
             [25, "Fishing (client only)"], [26, "Unknown attribute 25@Attr1"],
             [27, "Unknown attribute 26@Attr1"], [28, "Unknown attribute 27@Attr1"],
             [29, "Hide in aura bar (client only)"], [30, "Show spell name during channel (client only)"],

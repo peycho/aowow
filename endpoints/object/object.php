@@ -50,12 +50,14 @@ class ObjectBaseResponse extends TemplateResponse implements ICache
             'name'   => UIText::unescapeUISequences($this->subject->getField('name', true), Lang::FMT_RAW)
         );
 
+        $_typeCat = $this->subject->getField('typeCat');
+
 
         /*************/
         /* Menu Path */
         /*************/
 
-        $this->breadcrumb[] = $this->subject->getField('typeCat');
+        $this->breadcrumb[] = $_typeCat;
 
 
         /**************/
@@ -68,6 +70,8 @@ class ObjectBaseResponse extends TemplateResponse implements ICache
         /**********************/
         /* Determine Map Type */
         /**********************/
+
+        $spawnData = DB::Aowow()->selectAssoc('SELECT `guid` AS "0", `ScriptName` AS "1", `StringId` AS "2", `areaId` AS "3" FROM ::objects_spawns WHERE `typeId` = %i ORDER BY `guid` ASC', $this->typeId);
 
         if ($objectdifficulty = DB::Aowow()->selectAssoc(        // has difficulty versions of itself
            'SELECT `normal10` AS "0", `normal25` AS "1",
@@ -82,9 +86,9 @@ class ObjectBaseResponse extends TemplateResponse implements ICache
             $this->mapType      = key($objectdifficulty);
             $this->difficulties = array_pop($objectdifficulty);
         }
-        else if ($maps = DB::Aowow()->selectCell('SELECT IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ::spawns WHERE `type` = %i AND `typeId` = %i', Type::OBJECT, $this->typeId))
+        else if (count($areaId = array_unique(array_column($spawnData, 3))) == 1)
         {
-            $this->mapType = match ((int)DB::Aowow()->selectCell('SELECT `type` FROM ::zones WHERE `id` = %i', $maps))
+            $this->mapType = match ((int)DB::Aowow()->selectCell('SELECT `type` FROM ::zones WHERE `id` = %i', ...$areaId))
             {
                 // MAP_TYPE_DUNGEON,
                 MAP_TYPE_DUNGEON_HC    => 1,
@@ -130,7 +134,7 @@ class ObjectBaseResponse extends TemplateResponse implements ICache
         $infobox[] = Lang::npc('react', ['[color='.$color($this->subject->getField('A')).']A[/color] [color='.$color($this->subject->getField('H')).']H[/color]']);
 
         // reqSkill +  difficulty
-        switch ($this->subject->getField('typeCat'))
+        switch ($_typeCat)
         {
             case -3:                                        // Herbalism
                 $this->metaReqSkill =
@@ -165,7 +169,7 @@ class ObjectBaseResponse extends TemplateResponse implements ICache
                         $l[] = Lang::gameObject('key').Lang::main('colon').$str;
                         break;
                     case LOCK_TYPE_SKILL:                   // don't display lockpicking twice
-                        if ($this->subject->getField('typeCat') != -5 || $property != 1)
+                        if ($_typeCat != -5 || $property != 1)
                             $l[] = Lang::item($reqSkill ? 'reqSkillValue' : 'reqSkill', [$str, $reqSkill]);
                         break;
                     default:
@@ -255,8 +259,6 @@ class ObjectBaseResponse extends TemplateResponse implements ICache
 
         if (User::isInGroup(U_GROUP_EMPLOYEE))
         {
-            $spawnData = DB::Aowow()->selectAssoc('SELECT `guid` AS "0", `ScriptName` AS "1", `StringId` AS "2" FROM ::spawns WHERE `type` = %i AND `typeId` = %i AND `ScriptName` IS NOT NULL ORDER BY `guid` ASC', Type::OBJECT, $this->typeId);
-
             // AI
             $scripts = null;
             if ($_ = $this->subject->getField('ScriptOrAI'))
@@ -289,6 +291,9 @@ class ObjectBaseResponse extends TemplateResponse implements ICache
 
                 $stringIDs .= '[/ul][/div]';
             }
+
+            if ($stringIDs)
+                $infobox[] = $stringIDs;
         }
 
         if ($infobox)
@@ -307,7 +312,7 @@ class ObjectBaseResponse extends TemplateResponse implements ICache
             );
 
         // get spawns and path
-        if ($spawns = $this->subject->getSpawns(SPAWNINFO_FULL))
+        if ($spawns = $this->subject->getSpawns(SPAWNINFO_FULL, false, false, true, false))
         {
             $this->addDataLoader('zones');
             $this->map = array(
@@ -459,6 +464,25 @@ class ObjectBaseResponse extends TemplateResponse implements ICache
                     'name' => new JsExpression('LANG.tab_ends'),
                     'id'   => 'ends'
                 ), QuestList::$brickFile));
+        }
+
+        // tab: objective of quest (a gameobject objective is stored negated)
+        $objectiveOf = new QuestList(array(
+            DB::OR,
+            [DB::AND, ['reqNpcOrGo1', -$this->typeId], ['reqNpcOrGoCount1', 0, '>']],
+            [DB::AND, ['reqNpcOrGo2', -$this->typeId], ['reqNpcOrGoCount2', 0, '>']],
+            [DB::AND, ['reqNpcOrGo3', -$this->typeId], ['reqNpcOrGoCount3', 0, '>']],
+            [DB::AND, ['reqNpcOrGo4', -$this->typeId], ['reqNpcOrGoCount4', 0, '>']]
+        ));
+        if (!$objectiveOf->error)
+        {
+            $this->extendGlobalData($objectiveOf->getJSGlobals());
+
+            $this->lvTabs->addListviewTab(new Listview(array(
+                'data' => $objectiveOf->getListviewData(),
+                'name' => new JsExpression('LANG.tab_objectiveof'),
+                'id'   => 'objective-of'
+            ), QuestList::$brickFile));
         }
 
         // tab: related quests
@@ -634,6 +658,39 @@ class ObjectBaseResponse extends TemplateResponse implements ICache
                 'name' => new JsExpression('LANG.tab_samemodelas'),
                 'id'   => 'same-model-as'
             ), GameObjectList::$brickFile));
+        }
+
+        // tab: npc-passengers
+        [$tMap, , , , ] = $this->subject->getField('transport');
+        if ($_typeCat == OBJECT_MO_TRANSPORT && $tMap && $_ = DB::Aowow()->selectCol('SELECT DISTINCT `typeId` FROM ::creature_spawns WHERE `mapId` = %i', $tMap))
+        {
+            if (!($passengers = new CreatureList(array(['id', $_])))->error)
+            {
+                $this->extendGlobalData($passengers->getJSGlobals());
+
+                $this->addDataLoader('zones');
+                $this->lvTabs->addListviewTab(new Listview(array(
+                    'data' => $passengers->getListviewData(),
+                    'name' => Lang::gameObject('passengers'),
+                    'id'   => 'npc-passengers'
+                ), CreatureList::$brickFile));
+            }
+        }
+
+        // tab: object-passengers
+        if ($_typeCat == OBJECT_MO_TRANSPORT && $tMap && $_ = DB::Aowow()->selectCol('SELECT DISTINCT `typeId` FROM ::objects_spawns WHERE `mapId` = %i', $tMap))
+        {
+            if (!($passengers = new GameObjectList(array(['id', $_])))->error)
+            {
+                $this->extendGlobalData($passengers->getJSGlobals());
+
+                $this->addDataLoader('zones');
+                $this->lvTabs->addListviewTab(new Listview(array(
+                    'data' => $passengers->getListviewData(),
+                    'name' => Lang::gameObject('passengers'),
+                    'id'   => 'object-passengers'
+                ), GameObjectList::$brickFile));
+            }
         }
 
         // tab: condition-for

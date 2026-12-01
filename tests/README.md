@@ -1476,3 +1476,14 @@ checking the 468×60 geometry, top-right alignment and separation from the logo.
 The same fixture verifies that the shared header adds no extra `<h1>`, cached
 item/detail/list/text templates retain one main heading, the homepage keeps its
 heading, and the item page title remains visible in Chromium.
+
+Spawn rewrite coverage runs through the existing PHP and SQL gates:
+`spawn-transports.php` checks transport copies, `spawn-generation.php` exercises
+batch boundaries and skipped rows, `loot-difficulties.php` covers base/difficulty
+loot deduplication, and `item-setup-inputs.php` runs the item requirements loader.
+`spawn-migration-sql.php` uses only `aowow_security_test_spawns` on disposable
+localhost MySQL to verify the revision-80 upgrade, archive recovery, phase masks,
+schema parity and actual moderator move/SmartAI queries. The previous reference
+schema in `fixtures/schema-before-spawns.sql` is historical input, not a schema
+to install on a current site. Deployment steps are in
+[the spawn migration guide](../docs/spawn-migration.md).
