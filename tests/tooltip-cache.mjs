@@ -13,7 +13,11 @@ const legacyBasic = basic + '\n$WH.$E=function(e){e._target=e.target;return e;};
 const legacyPower = power.replace('var t = e.target;', 'e = $WH.$E(e); var t = e._target;');
 assert.notEqual(legacyPower, power, 'Legacy fixture contains the old event-helper call');
 const markup = Object.fromEntries(['old', 'updated'].map(stage => [stage, JSON.parse(execFileSync('php', [
-    'tests/asset-versions.php', '--fixtures', '--revision='+(stage === 'old' ? 78 : 79),
+    'tests/asset-versions.php', '--fixtures', '--revision='+(stage === 'old' ? 79 : 80),
+    ...(stage === 'updated' ? ['--updated'] : [])
+], {encoding:'utf8'}))]));
+const legacyMarkup = Object.fromEntries(['old', 'updated'].map(stage => [stage, JSON.parse(execFileSync('php', [
+    'tests/asset-versions.php', '--fixtures', '--legacy-widget', '--revision='+(stage === 'old' ? 79 : 80),
     ...(stage === 'updated' ? ['--updated'] : [])
 ], {encoding:'utf8'}))]));
 let stage = 'old';
@@ -24,10 +28,7 @@ const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://fixture.test');
     const path = url.pathname;
     if (!url.search && ['/old', '/updated', '/unversioned/old', '/unversioned/updated'].includes(path)) {
-        let {js, css} = markup[stage];
-        if (path.startsWith('/unversioned/')) {
-            js = js.replace(/v=\d+&/g, ''); css = css.replace(/v=\d+&/g, '');
-        }
+        const {js, css} = (path.startsWith('/unversioned/') ? legacyMarkup : markup)[stage];
         res.setHeader('Content-Type', 'text/html');
         res.setHeader('Cache-Control', 'no-store');
         res.end(`<!doctype html><meta charset="utf-8">${css}
@@ -68,7 +69,7 @@ const visible = `!!$WH.Tooltip.tooltip && getComputedStyle($WH.Tooltip.tooltip).
 try {
     page = await browser();
     await page.viewport(1440, false);
-    // First prove the previous timestamp-only policy fails for a returning visitor.
+    // Reproduce revision 79: basic.js is versioned, but the page opts power.js out.
     stage = 'old';
     await page.goto(`http://127.0.0.1:${server.address().port}/unversioned/old`);
     await hover('name'); await page.waitFor(visible);
@@ -77,8 +78,8 @@ try {
     await page.goto(`http://127.0.0.1:${server.address().port}/unversioned/updated`);
     await hover('name');
     await page.waitFor('typeof $WH.$E === "undefined"');
-    check(page.errors.some(error => error.includes('$WH.$E is not a function')), 'Timestamp-only warm cache reproduces the reported hover exception');
-    check(requests.filter(url => url === '/static/widgets/power.js?1700000000').length === 1, 'Broken widget was reused from the HTTP cache, not downloaded again');
+    check(page.errors.some(error => error.includes('$WH.$E is not a function')), 'The real page widget opt-out reproduces the reported hover exception');
+    check(requests.filter(url => url === '/static/widgets/power.js').length === 1, 'Unversioned widget was reused from the HTTP cache, not downloaded again');
     check(!(await page.evaluate(visible)), 'The mixed cached scripts fail to display a tooltip');
     // Keep this browser profile and HTTP cache; simulate two versioned releases.
     stage = 'old';
@@ -93,7 +94,7 @@ try {
         await page.call('Input.dispatchMouseEvent', {type:'mouseMoved',x:600,y:600});
         check(!(await page.evaluate(visible)), 'Tooltip hides when leaving the '+id);
     }
-    check(requests.filter(url => /^\/static\/widgets\/power.js\?v=79&/.test(url)).length === 1, 'Release change downloads the current widget despite an unchanged timestamp');
+    check(requests.filter(url => /^\/static\/widgets\/power.js\?v=80&/.test(url)).length === 1, 'Release change downloads the current widget despite an unchanged timestamp');
     check(await page.evaluate('typeof $WH.$E === "undefined"'), 'Current widget works with the native event API without restoring the removed helper');
     console.log(`PASS: ${checks} returning-visitor tooltip checks with the real Chromium HTTP cache`);
 }

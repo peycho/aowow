@@ -8,6 +8,35 @@ The [test guide](../tests/README.md) covers regression checks, and the
 [security review](aowow-security-review.md) records implementation details and
 remaining deployment acceptance work. Commands below run from the checkout root.
 
+## 2026-12-01 — Version the shared tooltip widget (revision 80)
+
+Revision 79's asset renderer supported release versions, but the shared page
+script list still marked `widgets/power.js` as explicitly unversioned. Returning
+visitors could therefore keep an older widget in their browser cache alongside
+new `basic.js`, even after Cloudflare was purged. Remove that opt-out while
+preserving the locale query parameter. Revision 80 also invalidates cached page
+objects that retain the previous script flags.
+
+Deploy the matching PHP source. Existing generated JavaScript does not need a
+rebuild for this URL correction; it must already match the November source.
+No SQL migration, extracted-data setup or manual application-cache clear is
+required. The tooltip script URL should contain `?v=80&` in English and
+`?lang=de&v=80&` in German. Visitors receive the new URL on normal navigation.
+If purging Cloudflare directories, select Purge by Prefix rather than URL.
+
+The asset checks now read the actual `TemplateResponse` script list, and the
+Chromium fixture reproduces the unversioned widget with the real HTTP cache
+before verifying versioned icon and name tooltips. The new asset regression
+fails against the previous page configuration.
+
+Validation passed with `make dev-test ARGS=php` and
+`make dev-test ARGS=browser` in the local development containers, including six
+asset URL checks, 11 warm-cache tooltip checks, 1,077 responsive checks and the
+root/subdirectory widget suites. A separate fresh Chromium session confirmed
+that the currently deployed revision 79 widget displays a production item
+tooltip without JavaScript errors. No production files or retained data were
+changed.
+
 ## 2026-11-26 — Wait for the complete Chromium debugging endpoint
 
 The shared browser-test helper now waits for a valid port and browser endpoint

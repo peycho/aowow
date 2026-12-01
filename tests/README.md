@@ -1,5 +1,11 @@
 # Security regressions
 
+`php tests/asset-versions.php` uses the real shared page script list to check
+release versions on shipped and generated assets, including localized tooltip
+widgets. `node tests/tooltip-cache.mjs` reproduces revision 79's unversioned
+widget with Chromium's real HTTP cache, then verifies icon and name tooltips
+recover through ordinary navigation after deploying revision 80.
+
 `make dev-test` runs the existing gates using the optional
 [Docker development environment](../docs/docker-development.md), with Node 24,
 Python, Chromium and a separate disposable SQL database. Select one gate with

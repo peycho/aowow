@@ -8,10 +8,12 @@ namespace Aowow {
 }
 namespace {
     use Aowow\{Locale, Template\PageTemplate};
-    $options = getopt('', ['fixtures', 'revision:', 'updated']);
-    define('AOWOW_REVISION', (int)($options['revision'] ?? 79));
+    $options = getopt('', ['fixtures', 'revision:', 'updated', 'legacy-widget']);
+    define('AOWOW_REVISION', (int)($options['revision'] ?? 80));
     require __DIR__.'/../includes/defines.php';
     require __DIR__.'/../includes/locale.class.php';
+    require __DIR__.'/../includes/components/response/baseresponse.class.php';
+    require __DIR__.'/../includes/components/response/templateresponse.class.php';
     require __DIR__.'/../includes/components/pagetemplate.class.php';
     set_error_handler(static function (int $code, string $message) : never { throw new ErrorException($message, 0, $code); });
     $directory = sys_get_temp_dir().'/aowow-assets-'.bin2hex(random_bytes(6));
@@ -35,9 +37,18 @@ namespace {
         $render = $reflection->getMethod('renderArray');
         $page = $reflection->newInstanceWithoutConstructor();
         $reflection->getProperty('locale')->setValue($page, Locale::EN);
-        $page->addScript(SC_JS_FILE, 'js/basic.js');
-        $page->addScript(SC_JS_FILE, 'widgets/power.js');
-        $page->addScript(SC_CSS_FILE, 'css/basic.css');
+        $scripts = (new ReflectionClass(Aowow\TemplateResponse::class))->getDefaultProperties()['scripts'];
+        $widgetFlags = null;
+        foreach ($scripts as $script) {
+            [$type, $file] = $script;
+            $flags = $script[2] ?? 0;
+            if (!in_array($file, $files, true)) continue;
+            if ($file === 'widgets/power.js') {
+                $widgetFlags = $flags;
+                if (isset($options['legacy-widget'])) $flags |= SC_FLAG_NO_TIMESTAMP;
+            }
+            $page->addScript($type, $file, $flags);
+        }
         $prepare->invoke($page);
         $js = $render->invoke($page, 'js'); $css = $render->invoke($page, 'css');
         if (isset($options['fixtures'])) {
@@ -46,6 +57,7 @@ namespace {
         }
         check(substr_count($js, '?v='.AOWOW_REVISION.'&1700000000') === 2, 'Shipped and generated JavaScript share the release revision');
         check(str_contains($css, '?v='.AOWOW_REVISION.'&1700000000'), 'Stylesheets receive the same release revision');
+        check($widgetFlags !== null && !($widgetFlags & SC_FLAG_NO_TIMESTAMP), 'The actual page script list enables tooltip widget versioning');
         $page->addScript(SC_JS_FILE, 'js/basic.js', SC_FLAG_NO_TIMESTAMP);
         $page->addScript(SC_JS_STRING, 'window.fixture = true;');
         $prepare->invoke($page);
@@ -54,7 +66,7 @@ namespace {
         check(str_contains($js, '<script type="text/javascript">window.fixture = true;</script>'), 'Inline JavaScript remains unchanged');
         $localized = $reflection->newInstanceWithoutConstructor();
         $reflection->getProperty('locale')->setValue($localized, Locale::DE);
-        $localized->addScript(SC_JS_FILE, 'widgets/power.js', SC_FLAG_APPEND_LOCALE | SC_FLAG_PREFIX);
+        $localized->addScript(SC_JS_FILE, 'widgets/power.js', $widgetFlags | SC_FLAG_PREFIX);
         $prepare->invoke($localized);
         check(str_contains($render->invoke($localized, 'js'), '?lang=de&v='.AOWOW_REVISION.'&1700000000'), 'Locale stays first for tooltip widget domain detection');
         echo "PASS: $checks page asset release-version checks\n";
