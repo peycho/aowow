@@ -8,6 +8,29 @@ The [test guide](../tests/README.md) covers regression checks, and the
 [security review](aowow-security-review.md) records implementation details and
 remaining deployment acceptance work. Commands below run from the checkout root.
 
+## 2026-12-01 — Wait for complete SMTP fixture readiness
+
+The loopback SMTP test previously treated an existing ready file as a published
+port. A reader could observe the empty file between creation and writing, use
+port zero, fail mail configuration before connecting, and eventually report the
+misleading `SMTP capture completed` assertion. An external delayed-publication
+fixture reproduced that sequence with `portUsed=0`; constrained concurrent runs
+also exposed it in the unchanged test.
+
+Publish the port and capture JSON with temporary files and atomic renames. The
+parent now waits for a complete newline-terminated, valid port and detects an
+early server exit. A staged empty/partial-file regression exercises the reader;
+capture failures identify their relay mode. Existing TLS, authentication,
+redaction, fallback and timeout assertions retain their limits. Application mail
+transport, workflow definitions and deployment configuration are unchanged.
+
+Validation passed with `make dev-test ARGS=php` in the local development
+containers. Five concurrent SMTP suites sharing a container limited to 0.5 CPU
+each passed all 138 checks. Restoring the previous reader makes the new staged
+regression fail with the original capture-completion error. `git diff --check`
+passed. GitHub CI still needs to run with this commit. This is a test-only fix;
+no SQL, asset build or site setup is required.
+
 ## 2026-12-01 — Adopt the deferred spawn rewrite and November follow-ups (revision 81)
 
 Reviewed and integrated locally on `upstream-sync/20261201` from `master`
