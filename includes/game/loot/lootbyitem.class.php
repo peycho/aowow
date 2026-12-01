@@ -320,10 +320,6 @@ class LootByItem extends Loot
         $listed = [];
         foreach ($npc->iterate() as $__)
         {
-            // base version is already listed through one of its difficulty versions
-            if (isset($parentData[$npc->id]))
-                continue;
-
             $shownId = isset($parentData[$npc->getField('parentId')]) ? $npc->getField('parentId') : $npc->id;
             $lootId  = $npc->getField($dbField);
 

@@ -57,13 +57,21 @@ class AdminSpawnoverrideResponse extends TextResponse
             return;
         }
 
-        [$flags, $srcA, $srcX, $srcY, $srcF] = DB::Aowow()->selectRow('SELECT `flags` AS "0", `areaId` AS "1", `areaX` AS "2", `areaY` AS "3", `floor` AS "4" FROM %n WHERE `guid` = %i', $tbl, $guid) ?: null;
+        [$flags] = DB::Aowow()->selectRow('SELECT `flags` AS "0", `areaId` AS "1", `areaX` AS "2", `areaY` AS "3", `floor` AS "4" FROM %n WHERE `guid` = %i', $tbl, $guid) ?: null;
         if (($_ = $flags & 0xFFF00) || ($flags & SPAWNTYPE_VEHICLE_ACCESSORY))
         {
             trigger_error('AdminSpawnoverrideResponse - tried to move '.($_ ? 'transport passenger' : 'vehicle accessory').' (linked to parent spawn point) TYPE #'.$type.'; GUID #'.$guid, E_USER_WARNING);
             $this->result = self::ERR_WRONG_TYPE;
             return;
         }
+
+        // Match before moving the parent; comparing stored FLOAT columns avoids
+        // different SQL/PHP rounding at fractional coordinates (for example 10.05).
+        $accessories = $type == Type::NPC ? DB::Aowow()->selectCol(
+           'SELECT a.`guid` FROM %n a JOIN %n p ON a.`areaId` = p.`areaId` AND a.`areaX` = p.`areaX` AND a.`areaY` = p.`areaY` AND a.`floor` = p.`floor`
+            WHERE p.`guid` = %i AND (a.`flags` & %i)',
+            $tbl, $tbl, $guid, SPAWNTYPE_VEHICLE_ACCESSORY
+        ) : [];
 
         DB::Aowow()->qry('REPLACE INTO ::spawns_override %v', ['type' => $type, 'typeGuid' => $guid, 'areaId' => $area, 'floor' => $floor, 'revision' => AOWOW_REVISION]);
 
@@ -102,8 +110,8 @@ class AdminSpawnoverrideResponse extends TextResponse
                 $this->updatePoints(true, $wps, $area, $floor);
 
             // also move linked vehicle accessories (on the very same position)
-            DB::Aowow()->qry('UPDATE %n SET %a WHERE (`flags` & %i) AND `areaId` = %i AND CAST(`areaX` * 10 AS SIGNED) = %i AND CAST(`areaY` * 10 AS SIGNED) = %i AND `floor` = %i',
-                $tbl, $newPos, SPAWNTYPE_VEHICLE_ACCESSORY, $srcA, $srcX * 10, $srcY * 10, $srcF);
+            if ($accessories)
+                DB::Aowow()->qry('UPDATE %n SET %a WHERE `guid` IN %in', $tbl, $newPos, $accessories);
         }
 
         $this->result = self::ERR_NONE;

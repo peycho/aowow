@@ -13,6 +13,7 @@ these guides run from the checkout root unless stated otherwise.
 | [Configuration](configuration.md) | Private settings, mail, Turnstile, feature switches and external navigation |
 | [Guide discovery](guide-discovery.md) | Category introductions, related-guide links, publication rules and index rebuilds |
 | [Troubleshooting](troubleshooting.md) | Common setup and site problems, diagnostics and support preparation |
+| [Spawn migration](spawn-migration.md) | Revision-81 per-type spawn upgrade and preserved virtual-override recovery |
 | [Historical schema reconciliation](schema-reconciliation.md) | Retained-data migration preflight, compatibility and recovery |
 
 ## Develop and contribute

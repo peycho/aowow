@@ -25,7 +25,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
    );
 
     protected array $dbcSourceFiles  = ['worldmaparea', 'map', 'taxipathnode', 'soundemitters', 'areatrigger', 'areatable'];
-    protected array $worldDependency = ['creature', 'creature_addon', 'creature_template_addon', 'gameobject', 'gameobject_template', 'vehicle_accessory', 'vehicle_accessory_template', 'waypoint_data', 'smart_scripts', 'areatrigger_teleport'];
+    protected array $worldDependency = ['creature', 'creature_addon', 'creature_template_addon', 'gameobject', 'gameobject_template', 'vehicle_accessory', 'vehicle_template_accessory', 'creature_summon_groups', 'waypoint_data', 'waypoints', 'smart_scripts', 'areatrigger_teleport', 'areatrigger_scripts'];
     protected array $setupAfter      = [['dungeonmap', 'worldmaparea', 'zones'], ['img-maps']];
 
     private const int S_CREATURES    = (1 << 0);
@@ -192,20 +192,12 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                         $insertData[$k][] = $v;
                 }
 
-                if (!($sum % 1000) || $sum == $queryTotal)
-                {
-                    if (!($stepFlags & self::STEP_FLAG_WAYPOINT))
-                        DB::Aowow()->qry('INSERT INTO %n %m', $tbl, $insertData);
-                    else
-                    {
-                        unset($insertData['guid']);
-                        // REPLACE: because there is bogus data where one path may be assigned to multiple npcs
-                        DB::Aowow()->qry('REPLACE INTO %n %m', $type == Type::NPC ? '::creature_waypoints' : '::objects_waypoints', $insertData);
-                    }
-
-                    $insertData = [];
-                }
+                if (!($sum % 1000))
+                    $this->flushPoints($type, $stepFlags, $tbl, $insertData);
             }
+
+            // A skipped final source row must not discard earlier transformed points.
+            $this->flushPoints($type, $stepFlags, $tbl, $insertData);
         }
 
 
@@ -263,6 +255,23 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         DB::Aowow()->qry('UPDATE ::objects_spawns  s, dbc_worldmaparea wma, dbc_map m SET s.`spawnMask` = 0 WHERE s.`areaId` = wma.`areaId` AND wma.`mapId` = m.`id` AND m.`areaType` IN (0, 3, 4)');
 
         return true;
+    }
+
+    private function flushPoints(int $type, int $stepFlags, string $table, array &$points) : void
+    {
+        if (!$points)
+            return;
+
+        if ($stepFlags & self::STEP_FLAG_WAYPOINT)
+        {
+            unset($points['guid']);
+            // Some paths are shared by multiple creatures.
+            DB::Aowow()->qry('REPLACE INTO %n %m', $type == Type::NPC ? '::creature_waypoints' : '::objects_waypoints', $points);
+        }
+        else
+            DB::Aowow()->qry('INSERT INTO %n %m', $table, $points);
+
+        $points = [];
     }
 
     // {guid, }typeId, flags, {areaId, areaX, areaY, floor, }mapId, mapX, mapY, respawn, spawnMask, phaseMask, pathId, ScriptName, StringId

@@ -8,6 +8,109 @@ The [test guide](../tests/README.md) covers regression checks, and the
 [security review](aowow-security-review.md) records implementation details and
 remaining deployment acceptance work. Commands below run from the checkout root.
 
+## 2026-12-01 — Adopt the deferred spawn rewrite and November follow-ups (revision 81)
+
+Reviewed and integrated locally on `upstream-sync/20261201` from `master`
+`f9953f3b41c75f89d63769a31e53a82b80a67528`. Source:
+[Sarjuuk/aowow master](https://github.com/Sarjuuk/aowow/commit/58a2d10003737461ed4ae0e02f9d57373e10aff8),
+freshly fetched tip `58a2d10003737461ed4ae0e02f9d57373e10aff8`.
+The 25 candidates comprise four previously deferred commits and 21 newer ones:
+24 imported with `cherry-pick -x`, one already covered by this fork. Imported
+commits retain author/date/coauthor attribution and differing original committer
+credit; fork adaptations follow in a separate integrator commit.
+
+The rewrite stores positions by entity type and adds SmartAI/summon-group
+positions, transport passengers and paths, richer pin information and linked
+moderator moves. Follow-ups include passenger tabs, gameobject quest objectives,
+correct summon times, unsigned 32-bit phase masks, integer tooltip scaling,
+right-click sorting, localization and difficulty-loot lookup fixes.
+
+Adaptations preserve the safe expression/JsExpression serializers, reusable
+scaling markers and explicit decimal formats, map locale/floor fallback,
+operator/CSRF boundaries, signed caches, optional sounds and the SQL update
+journal. Revision 81 keeps the revision-80 timestamped widget configuration and
+refreshes cached page objects/assets. New quest-tab labels use typed expressions.
+The historical initial schema is retained only as a regression fixture.
+
+Four reviewed defects are corrected: flush buffered spawn/waypoint rows after a
+skipped final input; find linked accessories before moving their parent using
+stored-coordinate equality instead of conflicting SQL/PHP rounding; deduplicate
+loot by displayed creature and loot template while retaining distinct base loot;
+and let items load Material/ItemGroupSounds metadata without running sounds.
+Spawn world-sync dependencies also include the newly consumed summon-group,
+SmartAI waypoint/script and correctly named vehicle-template accessory tables.
+
+The original deferred migration dates precede our database marker. Only these
+newly imported, never-applied files are renumbered, in dependency order:
+
+| Upstream migration | Fork migration |
+| --- | --- |
+| `1795306151_01.sql` | `1796083200_01.sql` |
+| `1795306151_02.sql` | `1796083200_02.sql` |
+| `1795544525_01.sql` | `1796083200_03.sql` |
+| `1795715342_01.sql` | `1796083200_04.sql` |
+| `1795724472_01.sql` | `1796083200_05.sql` |
+| `1795875685_01.sql` | `1796083200_06.sql` |
+| `1795881378_01.sql` | `1796083200_07.sql` |
+
+New `_08.sql` queues item metadata generation and removes the retired
+`soundemitters` queue entry left by historical migrations; the queued `spawns`
+generator now supplies those positions. Other pending work is retained. The
+fresh marker includes all eight files. Existing fork migration contents and
+checksums are unchanged. Fresh and upgraded schemas include the retained
+`spawns_override_DEPRECATED` archive for schema-validation parity.
+
+Override recovery is an explicit post-generation step: the supplied
+[recovery SQL](../setup/sql/spawn-override-recovery.sql) restores only unique
+teleporter destinations without replacing active overrides, reports ambiguous,
+missing and conflicting mappings, and retains the archive. There is no virtual
+GUID redesign. Follow [the deployment and recovery guide](spawn-migration.md),
+including `php8.5 aowow --datasrc="$DATA_ROOT" --update --debug`, schema validation
+and a second spawn generation after recovery.
+
+Validation passed with `make dev-test`: lint, PHP/HTTP, JavaScript, Chromium,
+disposable MySQL 8.4.10 and all eight Apache policy combinations. Focused checks
+include 168 transport cases, 61 generator/batch cases, 34 difficulty-loot cases,
+the real item requirements loader, 49 scaling cases and 50 migration/recovery/
+move/SmartAI SQL checks. Fresh/upgrade parity covers all 116 reference tables;
+1,130 legacy upgrade checks and 100 reconciliation checks also passed. Browser
+coverage includes 11 returning-visitor HTTP-cache tooltip checks and 1,077
+responsive checks. `git diff --check` and import author/date/coauthor/source
+trailer verification passed; the seven renumbered migration bodies exactly
+match the reviewed upstream tip.
+No retained/deployed databases were read or changed. Full regeneration with
+operator-provided world/client data and production acceptance remain separate;
+those inputs are absent from this checkout. Nothing was pushed, merged into
+`master`/`dev`, or deployed.
+
+| Source SHA | Result SHA | Decision and reason |
+| --- | --- | --- |
+| `ad61bf389b4af752dff6f227d44a0d5df8bcb522` | `d5c7d5f1c58bf016e429a904fe59cdb2a690ab30` | Adapt: Spawn rewrite: preserve fork mapper/serialization/security behavior and migration accounting; retain override recovery and fix final batch flush. |
+| `8b79162445373bd64d9cb9ba48331b9e2a3e6d73` | `e40ba158c9376500389e795fa401b96590eaa03c` | Adapt: Transport passenger tabs depend on the rewrite; preserve fork output and map fallback behavior. |
+| `08fea3f90b5d77a43794e698454663eb60ef1734` | `ca4904855f42c33b86db83cfd2a467e7f22cc355` | Incorporate: Required waypoint mapX/mapY fix for the rewrite. |
+| `7d5ffe5d21f094ae6fa336f28a4e482c3050c450` | `c12ff070022585248672d3f1ef209569c10d2620` | Incorporate: Required missing transport-map guard. |
+| `f57b4df5ee93374ee9583e58822f73f6ff189536` | `a7b5c91fe95d9112a6d701117d13c121bf5910b1` | Incorporate: Display staff item script names and object StringIDs. |
+| `a5bee41c29fffc4b8952f8ecc0c975a539cb2bff` | `4da8c945e5dfcd250a215b02c63c03942b7b21b1` | Incorporate: Order spawn zones using counts across all floors. |
+| `3bbd318972af7d462eaafd1d606cfb822111063c` | `5075b14529a022ff0d11004b24ec35b7ab24f77d` | Incorporate: Merged upstream contribution fixes object-spawn owner SQL. |
+| `e1c848b965174b159307b399b3b69ee0f2ce3873` | `5bacbfcd1c359b4859d5a148ec3272f723f165ae` | Incorporate: Merged upstream contribution fixes repeated transport offsets. |
+| `11adcb2603cf53221f8aeff8b52caa16e47aa4f6` | `e43a3d5baaf99db1ec78f2e7a8eff2fb439ad977` | Incorporate: Use the correct Dibi modifier for accessory INSERTs. |
+| `07571a54eeefc2d5e94645ac815b7c5ebf9e61c6` | `c1b3d187ccb081fe4bac571e0131cc8f91725375` | Incorporate: Correct creature summon duration fields and milliseconds-to-seconds conversion. |
+| `0afc40b808e2070dda3d53fd33b7c46c2058c93c` | `99ce8deafa8303c69181cd9f2f02846f3f8626a6 (existing subset)` | Already present: Functional changes originate in our 99ce8dea adaptation and are already covered; preserve stronger fork checks. |
+| `6f9ae19ede7e6a27eabbef4677951a96b35040a5` | `6586ea0118cb4e2bdd9ff008015ab8eb4a835309` | Adapt: Keep original source position, but fix inconsistent SQL/PHP rounding when matching fractional accessory coordinates. |
+| `ca77aefde48cf78459b484c29a45b161c95a7661` | `7cf895703725811f83d9f5aa82e10aa5fa51d1de` | Adapt: Retain zone GUID conversion and negative-override archive; integrate documented recovery with our verified migration workflow. |
+| `27c0ccd4147d44e780e16b387fc09933eee30bfd` | `d48088383106795b8aa92c14c15d41c3e4fef492` | Incorporate: Queue required spawn regeneration; preserve other pending generators. |
+| `66ab1d3cfff2832ced40c00ef960535b9233a6b3` | `193648ca257b8bc7f84e16138de16a93338bd6f0` | Adapt: Apply integer scaling rounding through our safe decimal/expression pipeline; do not replace its regexes wholesale. |
+| `845ae634139596b120005de5956b69272ce46ec6` | `1db39c00e9c468764ed719103237a33c488347fa` | Incorporate: Correct native right-click listview handling and queue globaljs. |
+| `574f57b1864e22694ae24f1c05f693abe099d325` | `9699d9e5db20dfe040baac03312c9d5813f6d5f8` | Incorporate: Add gameobject quest-objective tab with positive objective counts. |
+| `7a8cd0d8bc653cfb8d9c0a870a8fe2a2325190f8` | `6248d94f45a1135ae9874fb9781020d7698b010a` | Incorporate: Fix full-run accessory generation and name the step masks. |
+| `cb1ca101a4904415986ce957e2f22100111629d9` | `4a4be1d986181237a0d826a7bf09eea30da0d366` | Incorporate: Exclude teleporter destinations from entity counts. |
+| `c17d77ab9878259acc3320bde8f2b23ab055077e` | `4fd47eb96b40a11a116738447ad2a2b93b5232f9` | Incorporate: Preserve spawn flags in unmapped-position fallbacks; queue regeneration. |
+| `65157d787139644a898f89f2c1e715fb959d99ee` | `4969947fb9cdf564a76b47546796a3c1283543b4` | Incorporate: Use shared, deduplicated location data for areatriggers. |
+| `ba63cb525f558883437c80edd84f59c2d3c03f00` | `da66e5aec1206f08580b4819cc6e32b5e74b2ad5` | Incorporate: Widen creature/object phase masks to unsigned INT; preserve fresh/upgrade parity. |
+| `a7fdcbe5adacdc84b41c7a09d0209d6146bccb25` | `d33c708c5899c8abae6ff34baf5978e30063c844` | Incorporate: Correct Unknown spelling in PHP/JavaScript locale strings. |
+| `c1fa0bf576ca5b3a4902de710b7b66b51caaca8d` | `b2ca2a2a7fd58c0a4995bb18747188f615c16605` | Adapt: Move item sound metadata out of the optional sounds step, but declare material/itemgroupsounds DBC inputs for fresh --skip-sounds setup. |
+| `58a2d10003737461ed4ae0e02f9d57373e10aff8` | `72e4654aedab8649f9690d7d05af1ce61f21e1da` | Adapt: Correct creature-ID versus loot-ID handling, but retain distinct base/difficulty loot templates and fork JsExpression output. |
+
 ## 2026-12-01 — Version the shared tooltip widget (revision 80)
 
 Revision 79's asset renderer supported release versions, but the shared page

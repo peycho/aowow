@@ -3542,3 +3542,14 @@ CREATE TABLE `aowow_spell_timing_legacy` (
   `duration` int NOT NULL,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Retained virtual-spawn overrides from the per-type spawn migration.
+DROP TABLE IF EXISTS `aowow_spawns_override_DEPRECATED`;
+CREATE TABLE `aowow_spawns_override_DEPRECATED` (
+  `type` smallint(5) unsigned NOT NULL,
+  `typeGuid` mediumint(9) NOT NULL,
+  `areaId` mediumint(8) unsigned NOT NULL,
+  `floor` mediumint(8) unsigned NOT NULL,
+  `revision` tinyint(3) unsigned NOT NULL COMMENT 'Aowow revision, when this override was applied',
+  PRIMARY KEY (`type`,`typeGuid`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

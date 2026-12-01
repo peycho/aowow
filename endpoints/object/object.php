@@ -480,7 +480,7 @@ class ObjectBaseResponse extends TemplateResponse implements ICache
 
             $this->lvTabs->addListviewTab(new Listview(array(
                 'data' => $objectiveOf->getListviewData(),
-                'name' => '$LANG.tab_objectiveof',
+                'name' => new JsExpression('LANG.tab_objectiveof'),
                 'id'   => 'objective-of'
             ), QuestList::$brickFile));
         }
