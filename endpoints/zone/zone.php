@@ -27,6 +27,55 @@ class ZoneBaseResponse extends TemplateResponse implements ICache
 
     private ZoneList $subject;
 
+    /** Classify one quest using the complete visible set of zone entities. */
+    private static function questIndicators(int $id, array $relations, array $items, array $requirements, array $npcs, array $objects, array $areaQuests) : int
+    {
+        $mask = 0;
+        foreach ($relations as $quests)
+            $mask |= (($quests[$id] ?? 0) & 3) << 1;
+
+        $startsFromItem = in_array($id, $items);
+        if ($startsFromItem)
+            $mask |= 1 << 1;
+        if ($startsFromItem ||
+            array_intersect($requirements[Type::ITEM] ?? [], array_keys($items)) ||
+            array_intersect($requirements[Type::NPC] ?? [], $npcs) ||
+            array_intersect($requirements[Type::OBJECT] ?? [], $objects) ||
+            in_array($id, $areaQuests))
+            $mask |= 1 << 3;
+
+        return $mask;
+    }
+
+    /** Build the query from all zone associations, including objective-only entities. */
+    private static function questConditions(int $zoneId, array $subCats, array $relations, array $items, array $npcs, array $objects, array $areaQuests) : array
+    {
+        $conditions = [DB::OR, ['questSortId', [$zoneId]], ['id', []]];
+        foreach ($subCats as $parent => $children)
+        {
+            if (in_array($zoneId, $children))
+                $conditions[1][1][] = $parent;
+            else if ($zoneId == $parent)
+                array_push($conditions[1][1], ...$children);
+        }
+        foreach ($relations as $quests)
+            array_push($conditions[2][1], ...array_keys($quests));
+        array_push($conditions[2][1], ...array_values(array_filter($items)), ...$areaQuests);
+        if ($items)
+        {
+            for ($i = 1; $i < 7; $i++)
+                $conditions[] = ['reqItemId'.$i, array_keys($items)];
+            for ($i = 1; $i < 5; $i++)
+                $conditions[] = ['reqSourceItemId'.$i, array_keys($items)];
+        }
+        $objectiveIds = array_merge($npcs, array_map(fn($id) => -$id, $objects));
+        if ($objectiveIds)
+            for ($i = 1; $i < 5; $i++)
+                $conditions[] = ['reqNpcOrGo'.$i, $objectiveIds];
+
+        return array_filter($conditions, fn($x) => !is_array($x) || $x[1]);
+    }
+
     private function hasMap() : bool
     {
         return MapImages::exists($this->typeId, Lang::getLocale());
@@ -256,56 +305,29 @@ class ZoneBaseResponse extends TemplateResponse implements ICache
         $atSpawns       = new AreaTriggerList($conditions);
         $zoneQuests     = null;
 
-        $questsLV = $rewardsLV = $oQuestIds = $cQuestIds = $startEndMap = [];
-
-        $zoneItems = DB::Aowow()->selectCol(
-           'SELECT src.`typeId` AS ARRAY_KEY, i.`startQuest` FROM ::source src LEFT JOIN ::items i ON src.`typeId` = i.`id` WHERE src.`src2` IS NOT NULL AND src.`type` = %i AND src.`moreZoneId` = %i',
-            Type::ITEM, $this->typeId
-        );
-
+        $questsLV = $rewardsLV = $oQuestIds = $cQuestIds = $startEndMap = $atQuestIds = [];
         foreach ($objectSpawns->iterate() as $entry)
-            if ($entry['startsQuests'])
-                $oQuestIds[] = $entry['id'];
-
+            $oQuestIds[] = $entry['id'];
         foreach ($creatureSpawns->iterate() as $entry)
-            if ($entry['startsQuests'])
-                $cQuestIds[] = $entry['id'];
+            $cQuestIds[] = $entry['id'];
+        foreach ($atSpawns->iterate() as $at)
+            if ($at['type'] == AT_TYPE_OBJECTIVE && $at['quest'])
+                $atQuestIds[] = $at['quest'];
+
+        // Include sources identified by a zone as well as drops from its known spawns.
+        $zoneItems = DB::Aowow()->selectCol(
+           'SELECT src.`typeId` AS ARRAY_KEY, i.`startQuest` FROM ::source src LEFT JOIN ::items i ON src.`typeId` = i.`id` WHERE src.`src2` IS NOT NULL AND src.`type` = %i AND (src.`moreZoneId` = %i OR (src.`moreType` = %i AND src.`moreTypeId` IN %in) OR (src.`moreType` = %i AND src.`moreTypeId` IN %in))',
+            Type::ITEM, $this->typeId, Type::NPC, $cQuestIds ?: [0], Type::OBJECT, $oQuestIds ?: [0]
+        ) ?: [];
 
         if ($oQuestIds)
             $startEndMap += DB::Aowow()->selectCol('SELECT -`typeId` AS ARRAY_KEY, `questId` AS ARRAY_KEY2, `method` FROM ::quests_startend WHERE `type` = %i AND `typeId` IN %in', Type::OBJECT, $oQuestIds);
         if ($cQuestIds)
             $startEndMap += DB::Aowow()->selectCol('SELECT  `typeId` AS ARRAY_KEY, `questId` AS ARRAY_KEY2, `method` FROM ::quests_startend WHERE `type` = %i AND `typeId` IN %in', Type::NPC, $cQuestIds);
 
-        $conditions = array(
-            DB::OR,
-            ['questSortId', [$this->typeId]],
-            ['id', []]                                  // starts quest
-        );
+        $conditions = self::questConditions($this->typeId, Game::$questSubCats, $startEndMap, $zoneItems, $cQuestIds, $oQuestIds, $atQuestIds);
 
-        foreach (Game::$questSubCats as $parent => $children)
-        {
-            if (in_array($this->typeId, $children))
-                array_push($conditions[1][1], $parent);
-            else if ($this->typeId == $parent)
-                array_push($conditions[1][1], ...$children);
-        }
-
-        foreach ($startEndMap as $quests)
-            array_push($conditions[2][1], ...array_keys(array_filter($quests, fn($x) => $x & 0x1)));
-
-        if ($zoneItems)
-        {
-            for ($i = 1; $i < 7; $i++)
-                $conditions[] = ['reqItemId'.$i, array_keys($zoneItems)];
-            for ($i = 1; $i < 5; $i++)
-                $conditions[] = ['reqSourceItemId'.$i, array_keys($zoneItems)];
-        }
-
-        if ($startEndMap)
-            for ($i = 1; $i < 5; $i++)
-                $conditions[] = ['reqNpcOrGo'.$i, array_keys($startEndMap)];
-
-        if (!($zoneQuests = new QuestList(array_filter($conditions, fn($x) => !is_array($x) || $x[1])))->error)
+        if (!($zoneQuests = new QuestList($conditions))->error)
         {
             // store data for misc tabs
             $questsLV += $zoneQuests->getListviewData();
@@ -358,7 +380,7 @@ class ZoneBaseResponse extends TemplateResponse implements ICache
 
                 if ($tpl['startsQuests'])
                 {
-                    if (($tpl['A'] != -1) && ($_ = $zoneQuests->getSOMData(array_keys($startEndMap[-$tpl['id']]), SIDE_ALLIANCE)))
+                    if (($tpl['A'] != -1) && ($_ = $zoneQuests->getSOMData(array_keys(array_filter($startEndMap[-$tpl['id']] ?? [], fn($method) => $method & 1)), SIDE_ALLIANCE)))
                         $addToSOM('alliancequests', $n, array(
                             'coords' => [[$spawn['areaX'], $spawn['areaY']]],
                             'level'  => $spawn['floor'],
@@ -369,7 +391,7 @@ class ZoneBaseResponse extends TemplateResponse implements ICache
                             'quests' => array_values($_)
                         ));
 
-                    if (($tpl['H'] != -1) && ($_ = $zoneQuests->getSOMData(array_keys($startEndMap[-$tpl['id']]), SIDE_HORDE)))
+                    if (($tpl['H'] != -1) && ($_ = $zoneQuests->getSOMData(array_keys(array_filter($startEndMap[-$tpl['id']] ?? [], fn($method) => $method & 1)), SIDE_HORDE)))
                         $addToSOM('hordequests', $n, array(
                             'coords' => [[$spawn['areaX'], $spawn['areaY']]],
                             'level'  => $spawn['floor'],
@@ -432,7 +454,7 @@ class ZoneBaseResponse extends TemplateResponse implements ICache
 
                 if ($tpl['startsQuests'])
                 {
-                    if (($tpl['A'] != -1) && ($_ = $zoneQuests->getSOMData(array_keys($startEndMap[$tpl['id']]), SIDE_ALLIANCE)))
+                    if (($tpl['A'] != -1) && ($_ = $zoneQuests->getSOMData(array_keys(array_filter($startEndMap[$tpl['id']] ?? [], fn($method) => $method & 1)), SIDE_ALLIANCE)))
                         $addToSOM('alliancequests', $n, array(
                             'coords'        => [[$spawn['areaX'], $spawn['areaY']]],
                             'level'         => $spawn['floor'],
@@ -445,7 +467,7 @@ class ZoneBaseResponse extends TemplateResponse implements ICache
                             'quests'        => array_values($_)
                         ));
 
-                    if (($tpl['H'] != -1) && ($_ = $zoneQuests->getSOMData(array_keys($startEndMap[$tpl['id']]), SIDE_HORDE)))
+                    if (($tpl['H'] != -1) && ($_ = $zoneQuests->getSOMData(array_keys(array_filter($startEndMap[$tpl['id']] ?? [], fn($method) => $method & 1)), SIDE_HORDE)))
                         $addToSOM('hordequests', $n, array(
                             'coords'        => [[$spawn['areaX'], $spawn['areaY']]],
                             'level'         => $spawn['floor'],
@@ -645,39 +667,13 @@ class ZoneBaseResponse extends TemplateResponse implements ICache
                 if ($row['category'] == $this->typeId)
                     $row['_type'] |= 1 << 0;
 
-                // quest starts in zone
-                if (array_find($startEndMap, fn($x) => isset($x[$id]) && $x[$id] & 0x1))
-                    $row['_type'] |= 1 << 1;
-
-                // quest ends in zone
-                if (array_find($startEndMap, fn($x) => isset($x[$id]) && $x[$id] & 0x2))
-                    $row['_type'] |= 1 << 2;
-
-                // quest has objectives in zone (note: WH only lists quests with item requirements or quests started by zone dropped item)
-                if (array_search($id, $zoneItems))
-                    $row['_type'] |= 1 << 3;
-                else if ($zoneItems && array_intersect($zoneQuests->requires[$id][Type::ITEM] ?? [], array_keys($zoneItems)))
-                    $row['_type'] |= 1 << 3;
-                else if (($_o ??= array_filter(array_keys($startEndMap), fn($x) => $x > 0)) && array_intersect($zoneQuests->requires[$id][Type::NPC] ?? [], $_o))
-                    $row['_type'] |= 1 << 3;
-                else if (($_c ??= array_filter(array_keys($startEndMap), fn($x) => $x < 0)) && array_intersect($zoneQuests->requires[$id][Type::OBJECT] ?? [], array_map(fn($x) => $x * -1, $_c)))
-                    $row['_type'] |= 1 << 3;
-                else
-                {
-                    foreach ($atSpawns->iterate() as $at)
-                    {
-                        if ($at['type'] != AT_TYPE_OBJECTIVE || $at['quest'] != $id)
-                            continue;
-
-                        $row['_type'] |= 1 << 3;
-                        break;
-                    }
-                }
+                $row['_type'] |= self::questIndicators($id, $startEndMap, $zoneItems, $zoneQuests->requires[$id] ?? [], $cQuestIds, $oQuestIds, $atQuestIds);
 
             }
 
             unset($row);
 
+            $note = null;
             foreach (Game::QUEST_CLASSES as $parent => $children)
             {
                 if (!in_array($this->typeId, $children))

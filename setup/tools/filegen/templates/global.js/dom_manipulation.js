@@ -169,7 +169,9 @@ function g_insertTag(where, tagOpen, tagClose, repFunc)
 */
     }
 
-    if (n.onkeyup)
+    if (n.oninput)
+        n.oninput();
+    else if (n.onkeyup)
         n.onkeyup();
 }
 

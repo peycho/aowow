@@ -71,6 +71,11 @@ try {
     $report = SchemaValidator::inspect($reader, $root.'/setup/sql/01-db_structure.sql');
     check($report['expected'] === 116 && $report['checked'] === 116 && !$report['issues'], 'Full fresh schema matches real SHOW CREATE TABLE: '.json_encode($report['issues']));
 
+    $db->query('ALTER TABLE ::profiler_sync MODIFY lastUpdated TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP');
+    $report = SchemaValidator::inspect($reader, $root.'/setup/sql/01-db_structure.sql');
+    check(in_array(['aowow_profiler_sync', 'column lastUpdated', 'on update differs'], $report['issues'], true), 'Real metadata detects missing automatic timestamp updates');
+    $db->query('ALTER TABLE ::profiler_sync MODIFY lastUpdated TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP');
+
     // Real partial-column signup INSERT needs defaults/nullability that old schemas can lack.
     preg_match('/qry\(\x27(INSERT INTO ::account .*?)\x27,\s*\n/s', file_get_contents($root.'/endpoints/account/signup.php'), $signup);
     check(isset($signup[1]), 'Actual signup INSERT located without executing web or mail code');

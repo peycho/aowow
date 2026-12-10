@@ -37,12 +37,14 @@ $db->query('SET FOREIGN_KEY_CHECKS=1');
 $db->query("INSERT INTO ::dbversion VALUES (1795564800,1,'quests soundemitters','tooltips')");
 foreach([[7,-100,100,0],[1,123,100,0],[503,-10,200,1],[503,-20,201,1],[503,-30,202,2],[503,-40,203,3],[1,-50,204,4]] as [$type,$guid,$area,$floor])
     seed('aowow_spawns_override',['type'=>$type,'typeGuid'=>$guid,'areaId'=>$area,'floor'=>$floor,'revision'=>80]);
+seed('aowow_profiler_sync',['realm'=>1,'realmGUID'=>22,'type'=>1,'typeId'=>22,'requestTime'=>1700000000,'status'=>3,'errorCode'=>0]);
 $pending=SqlUpdate::pendingFiles(1795564800,1,$root.'/setup/sql/updates');
-check(count($pending)===8 && array_unique(array_column($pending,1))===[1796083200],'All deferred migrations are newer than revision 80 and ordered');
+check(count($pending)===11 && array_column($pending,1)===[1796083200,1796083200,1796083200,1796083200,1796083200,1796083200,1796083200,1796083200,1796166563,1796546392,1796764338],'Spawn and December migrations are newer than revision 80 and ordered');
 $version=SqlUpdate::apply($db,$root.'/setup/sql/updates');
-check([(int)$version['date'],(int)$version['part']] === [1796083200,8],'Upgrade reaches current sequence');
-check(count($db->query('SELECT * FROM ::sql_update_journal')->fetchAll())===8,'Every imported migration is journaled');
+check([(int)$version['date'],(int)$version['part']] === [1796764338,1],'Upgrade reaches current sequence');
+check(count($db->query('SELECT * FROM ::sql_update_journal')->fetchAll())===11,'Every imported migration is journaled');
 foreach($pending as [$file,$date,$part])check($db->query('SELECT checksum FROM ::sql_update_journal WHERE date=%i AND part=%i',$date,$part)->fetchSingle()===hash_file('sha256',$file),'Journal retains the exact migration checksum');
+check((int)$db->query('SELECT UNIX_TIMESTAMP(lastUpdated) FROM ::profiler_sync WHERE realm=1 AND realmGUID=22')->fetchSingle()===1700000000,'Profiler migration preserves the existing request timestamp');
 check(!SchemaValidator::inspect($db)['issues'],'Revision 80 upgrade matches every current reference definition: '.json_encode(SchemaValidator::inspect($db)['issues']));
 check($db->query('SELECT COUNT(*) FROM ::spawns_override_DEPRECATED')->fetchSingle()===5,'All negative virtual overrides are archived');
 check($db->query('SELECT areaId FROM ::spawns_override WHERE type=7 AND typeGuid=100')->fetchSingle()===100,'Zone override converts to positive GUID');
@@ -63,7 +65,7 @@ $db->nativeQuery($recovery[0]);
 check($before==$db->query('SELECT * FROM ::spawns_override ORDER BY type,typeGuid')->fetchAll(),'Recovery can be rerun safely');
 check($db->query('SELECT COUNT(*) FROM ::spawns_override_DEPRECATED')->fetchSingle()===5,'Recovery retains the archive');
 SqlUpdate::apply($db,$root.'/setup/sql/updates');
-check(count($db->query('SELECT * FROM ::sql_update_journal')->fetchAll())===8,'Already-current updater does not replay destructive DDL');
+check(count($db->query('SELECT * FROM ::sql_update_journal')->fetchAll())===11,'Already-current updater does not replay destructive DDL');
 // Actual WorldPosition conversion and handler queries use new per-type storage.
 $db->query('CREATE TABLE ::dungeonmap (id int,mapId int,worldMapAreaId int,floor int,minX float,maxX float,minY float,maxY float)');
 $db->query('CREATE TABLE ::worldmaparea (id int,areaId int,mapId int,top float,bottom float,`left` float,`right` float,defaultDungeonMapId int)');

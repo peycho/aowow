@@ -46,6 +46,7 @@ PY
     php tests/security-upstream-profiles.php
     php tests/security-upstream-november-profiles.php
     php tests/security-upstream-november-ui.php
+    php tests/upstream-december.php
     php tests/spawn-transports.php
     php tests/spawn-generation.php
     php tests/loot-difficulties.php
@@ -73,6 +74,7 @@ PY
     ;;
   javascript)
     php tests/quest-scaling.php | node tests/quest-scaling.mjs
+    node tests/upstream-december.mjs
     node tests/security-turnstile.mjs
     node tests/site-sounds.mjs
     node tests/external-links.mjs

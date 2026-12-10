@@ -68,6 +68,10 @@ namespace {
     function check(bool $ok,string $message) : void { global $checks; ++$checks; if (!$ok) throw new RuntimeException($message); }
     foreach ([Locale::EN,Locale::FR,Locale::DE,Locale::CN,Locale::ES,Locale::RU] as $locale) {
         Lang::load($locale);
+        check(is_string(Lang::getRequiredItems(ITEM_CLASS_WEAPON, 1, false)), 'Long weapon requirements work in every locale');
+        check(is_string(Lang::getRequiredItems(ITEM_CLASS_ARMOR, 2, false)), 'Long armor requirements work in every locale');
+        check(Lang::getRequiredItems(ITEM_CLASS_GENERIC, 1, false) !== '', 'Known generic subclasses use their localized label');
+        check(Lang::getRequiredItems(999, 1, false) === '', 'Unknown item classes are ignored without warnings');
         $strings = ['name_loc0'=>'Fixture letter'];
         $mail = new Mail(123,new LocString($strings),new LocString($strings));
         (new ReflectionProperty($mail,'sender'))->setValue($mail,' Fixture sender');

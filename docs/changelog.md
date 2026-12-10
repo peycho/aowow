@@ -8,6 +8,50 @@ The [test guide](../tests/README.md) covers regression checks, and the
 [security review](aowow-security-review.md) records implementation details and
 remaining deployment acceptance work. Commands below run from the checkout root.
 
+## 2026-12-10 — Sarjuuk follow-up integration (revision 83)
+
+Reviewed `dev` at `bb9a2eaf550e15be05b43976b4dba95bce14d0d6` against
+[Sarjuuk master](https://github.com/Sarjuuk/aowow/commit/0f70f08aeb56d4b4448872b56ff522f5a5808d67),
+freshly fetched at that revision. Nine candidates were imported using
+`cherry-pick -x`, preserving author and source provenance; the fork changes
+below follow separately. The already-covered `8f3a59d` item DBC dependency fix
+was not reimported. DBC reader changes `ea93812`/`20bfe41` and logging rewrite
+`eac9032` remain deferred for setup warning-handling and diagnostic privacy.
+
+| Upstream | Import | Decision |
+| --- | --- | --- |
+| `6446dbf2a784a0dd705792793be5ec565e1d299f` | `0796b8db` | Tooltip numeric lookup buff parameter. |
+| `fd511d2e58311d44138ace67cb12bf799020e43d` | `c935e57c` | Quest chain indexes and shared currency lookup. |
+| `8f43f29e560697ea8aca5dad695fc5c22c141786` | `880207f5` | Zone quest indicators, retaining safe expression serialization. |
+| `55b7ed8b4afb954eaf48a8846717f705805db4bd` | `323b9043` | Require scalar input unless arrays are requested. |
+| `7ed446a169a185b8fea0bf69df2114960747afc1` | `66730de4` | Item XML subclass fallback. |
+| `9337e5a5b8a5d22a1fc0de9ba17c6a32465c2b18` | `0257df00` | Input event handles paste and drop; queue globaljs. |
+| `7d76cb4a6010290431c388a6584653319a20fb3b` | `ae16ac05` | Required-item label fallback. |
+| `91fcbc5451c22c29b45a93d4e209f5c9e8bc5163` | `158723ca` | Profiler resync and queue timing with schema migration. |
+| `0f70f08aeb56d4b4448872b56ff522f5a5808d67` | `1a92ca70` | Negative mask termination. |
+
+Zone selection includes quest item starters, ordinary objective NPCs and objects,
+finishers and area triggers; map quest markers still contain only starters.
+Guard missing XML subclass entries and currency key zero; preserve positive
+64-bit masks, long armor/weapon labels and queue insertion when no row exists.
+Comment toolbar insertions notify the input handler so live preview still updates.
+Schema validation compares automatic timestamp updates instead of rejecting the
+new profiler schema. Revision 83 invalidates old page caches.
+
+The imported migrations add quest indexes, queue globaljs, and replace profiler
+`requestTime` with `lastUpdated`; fresh schema and update markers agree. On an
+existing installation, stop the profiler worker before deploying, run
+`php8.5 aowow --datasrc="$DATA_ROOT" --update --debug`, validate the schema,
+then restart the worker. The update rebuilds globaljs. Full setup/client data
+and public acceptance remain separate from disposable local tests.
+
+Validation: `make dev-test` passed lint, PHP, JavaScript, Chromium, disposable
+MySQL and all eight Apache policy combinations. Focused final PHP and JavaScript
+gates passed after the locale and toolbar adjustments. Coverage includes 22 zone,
+mask and profiler checks; numeric tooltip lookups; toolbar input/debouncing;
+54 spawn/upgrade checks; 1,145 legacy checks; and 30 real schema checks. No
+operator-provided client/world data or deployed server was modified.
+
 ## 2026-12-01 — Wait for complete SMTP fixture readiness
 
 The loopback SMTP test previously treated an existing ready file as a published

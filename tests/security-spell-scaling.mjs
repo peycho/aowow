@@ -42,6 +42,12 @@ assert.ok(ratingOutput.includes('<!--ppl1:80:100:200-->140'));
 assert.ok(ratingOutput.includes('<!--rtg%20-->14'));
 assert.equal(context.$WH.g_setTooltipLevel(ratingOutput, 21), ratingOutput, 'Rating conversion retains reusable scaling metadata');
 checks += 3;
+// Numeric lookups must use the requested tooltip or buff instead of an undefined variable.
+context.Locale = {getName: () => 'en'};
+context.$WH.g_getDataSource = () => ({42: {tooltip_en: '<!--ppl1:80:100:200-->120<!--?1:1:80:11-->', buff_en: '<!--ppl1:80:100:299-->120<!--?1:1:80:11-->'}});
+assert.equal(renderedAmount(context.$WH.g_setTooltipLevel(42, 21, false)), 140);
+assert.equal(renderedAmount(context.$WH.g_setTooltipLevel(42, 21, true)), 159);
+checks += 2;
 // Malformed comments and HTML must fail the assertion rather than disappear.
 const valid = '<!--ppl1:80:100:200-->120<!--?1:1:80:11-->';
 for (const malformed of [
