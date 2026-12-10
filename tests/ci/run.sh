@@ -154,6 +154,7 @@ PY
     AOWOW_TEST_DATABASE=aowow_security_test_screenshots php tests/security-screenshot-completion.php
     AOWOW_TEST_DATABASE=aowow_security_test_updates php tests/security-updates.php
     AOWOW_TEST_DATABASE=aowow_security_test_spawns php tests/spawn-migration-sql.php
+    AOWOW_TEST_DATABASE=aowow_security_test_spawns php tests/zone-quest-visibility-sql.php
     AOWOW_TEST_DATABASE=aowow_security_test_legacy php tests/legacy-updates.php
     AOWOW_TEST_DATABASE=aowow_security_test_schema php tests/schema-validator-sql.php
     AOWOW_TEST_DATABASE=aowow_security_test_reconciliation php tests/schema-reconciliation.php

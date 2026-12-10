@@ -11,7 +11,7 @@ namespace Aowow {
         public static function get(string $key) : int { return $key === 'DEBUG' ? (int)self::$debug : 3600; }
     }
     class DB {
-        public const string OR = 'OR';
+        public const string OR = 'OR', AND = 'AND';
         public static ?array $row = null;
         public static array $writes = [];
         public static function Aowow() : self { return new self; }
@@ -41,11 +41,17 @@ namespace {
     check($run(105, [Aowow\Type::OBJECT => [88]]) === 8, 'non-quest-giver object objective');
     check($run(105, [], [105]) === 8, 'area-trigger objective');
     check($run(105) === 0, 'unrelated quest');
-    $conditions = (new ReflectionClass(Aowow\ZoneBaseResponse::class))->getMethod('questConditions')->invoke(null, 42, [42 => [43]], $relations, $items, $npcs, $objects, [106]);
+    $conditions = (new ReflectionClass(Aowow\ZoneBaseResponse::class))->getMethod('questConditions')->invoke(null, 42, [42 => [43]], $relations, $items, $npcs, $objects, [106], true);
     check(in_array(['questSortId', [42, 43]], $conditions, true), 'parent and subzone categories remain searchable');
     check(in_array(['id', [101, 102, 103, 104, 106]], $conditions, true), 'starters, finishers, item starts and area objectives enter the query');
     check(in_array(['reqItemId1', [0, 7]], $conditions, true), 'zone item objective IDs enter the query');
     check(in_array(['reqNpcOrGo1', [10, 20, 99, -30, -88]], $conditions, true), 'ordinary NPC and object objective IDs enter the query');
+    $public = (new ReflectionClass(Aowow\ZoneBaseResponse::class))->getMethod('questConditions')->invoke(null, 42, [42 => [43]], $relations, $items, $npcs, $objects, [106], false);
+    check($public[0] === Aowow\DB::AND && $public[1] === $conditions, 'public visibility applies to the whole OR group');
+    check($public[2] === [['cuFlags', CUSTOM_DISABLED | CUSTOM_UNAVAILABLE, '&'], 0], 'public query excludes disabled and unavailable custom flags');
+    check($public[3] === [['flags', QUEST_FLAG_UNAVAILABLE, '&'], 0], 'public query also excludes unavailable raw quest flags');
+    $startItems = (new ReflectionClass(Aowow\ZoneBaseResponse::class))->getMethod('visibleQuestStartItems')->invoke(null, [10=>101, 11=>102, 12=>0, 13=>999], [101=>['id'=>101]]);
+    check($startItems === [10=>101], 'quest-start items only link to quests present in the filtered list');
     check(count(Aowow\Util::mask2bits(-1)) === 32, 'negative masks terminate with 32 bits');
     check(Aowow\Util::mask2bits(1 << 40) === [40 => 40], 'positive masks preserve bits above 32');
     $queue = (new ReflectionClass(Aowow\Profiler::class))->getMethod('queueInsert');

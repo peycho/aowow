@@ -6,6 +6,11 @@ widgets. `node tests/tooltip-cache.mjs` reproduces revision 79's unversioned
 widget with Chromium's real HTTP cache, then verifies icon and name tooltips
 recover through ordinary navigation after deploying revision 80.
 
+`tests/zone-quest-visibility-sql.php` exercises the real zone quest predicates
+and list query in disposable MySQL. It checks public disabled/unavailable
+filtering across category and related quests, staff visibility and direct ID
+lookups. The PHP adaptation fixture also checks the Starts Quest item list.
+
 `make dev-test` runs the existing gates using the optional
 [Docker development environment](../docs/docker-development.md), with Node 24,
 Python, Chromium and a separate disposable SQL database. Select one gate with

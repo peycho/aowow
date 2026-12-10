@@ -8,6 +8,21 @@ The [test guide](../tests/README.md) covers regression checks, and the
 [security review](aowow-security-review.md) records implementation details and
 remaining deployment acceptance work. Commands below run from the checkout root.
 
+## 2026-12-10 — Hide unavailable quests from public zone lists (revision 84)
+
+Public zone quest queries exclude quests marked disabled or unavailable,
+including the raw unavailable quest flag. The same filtered set controls quest
+map markers, reward lists and the items in the Starts Quest tab. Staff can
+still inspect the complete list; direct quest pages remain accessible. The
+condition is ANDed with the complete category/objective OR group. Revision 84
+invalidates old cached page objects, including previously generated zone tabs.
+
+This change needs no SQL migration or generated-asset rebuild. Development
+container PHP and SQL gates passed, including the real MySQL zone-condition
+fixture and the Starts Quest item check. Tests use synthetic quest data and a
+disposable database; deployed data and browser acceptance require a separate
+check after deployment.
+
 ## 2026-12-10 — Sarjuuk follow-up integration (revision 83)
 
 Reviewed `dev` at `bb9a2eaf550e15be05b43976b4dba95bce14d0d6` against

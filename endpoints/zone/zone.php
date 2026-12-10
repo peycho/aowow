@@ -48,7 +48,7 @@ class ZoneBaseResponse extends TemplateResponse implements ICache
     }
 
     /** Build the query from all zone associations, including objective-only entities. */
-    private static function questConditions(int $zoneId, array $subCats, array $relations, array $items, array $npcs, array $objects, array $areaQuests) : array
+    private static function questConditions(int $zoneId, array $subCats, array $relations, array $items, array $npcs, array $objects, array $areaQuests, bool $isStaff) : array
     {
         $conditions = [DB::OR, ['questSortId', [$zoneId]], ['id', []]];
         foreach ($subCats as $parent => $children)
@@ -73,7 +73,16 @@ class ZoneBaseResponse extends TemplateResponse implements ICache
             for ($i = 1; $i < 5; $i++)
                 $conditions[] = ['reqNpcOrGo'.$i, $objectiveIds];
 
-        return array_filter($conditions, fn($x) => !is_array($x) || $x[1]);
+        $conditions = array_filter($conditions, fn($x) => !is_array($x) || $x[1]);
+        if (!$isStaff)
+            return [DB::AND, $conditions, [['cuFlags', CUSTOM_DISABLED | CUSTOM_UNAVAILABLE, '&'], 0], [['flags', QUEST_FLAG_UNAVAILABLE, '&'], 0]];
+
+        return $conditions;
+    }
+
+    private static function visibleQuestStartItems(array $zoneItems, array $visibleQuests) : array
+    {
+        return array_filter($zoneItems, fn($questId) => $questId && isset($visibleQuests[$questId]));
     }
 
     private function hasMap() : bool
@@ -325,7 +334,7 @@ class ZoneBaseResponse extends TemplateResponse implements ICache
         if ($cQuestIds)
             $startEndMap += DB::Aowow()->selectCol('SELECT  `typeId` AS ARRAY_KEY, `questId` AS ARRAY_KEY2, `method` FROM ::quests_startend WHERE `type` = %i AND `typeId` IN %in', Type::NPC, $cQuestIds);
 
-        $conditions = self::questConditions($this->typeId, Game::$questSubCats, $startEndMap, $zoneItems, $cQuestIds, $oQuestIds, $atQuestIds);
+        $conditions = self::questConditions($this->typeId, Game::$questSubCats, $startEndMap, $zoneItems, $cQuestIds, $oQuestIds, $atQuestIds, User::isInGroup(U_GROUP_STAFF));
 
         if (!($zoneQuests = new QuestList($conditions))->error)
         {
@@ -695,7 +704,7 @@ class ZoneBaseResponse extends TemplateResponse implements ICache
         }
 
         // tab: starts-quest
-        if ($questStartItem = array_filter($zoneItems))
+        if ($questStartItem = self::visibleQuestStartItems($zoneItems, $questsLV))
         {
             $qsiList = new ItemList(array(['id', array_keys($questStartItem)]));
             if (!$qsiList->error)
