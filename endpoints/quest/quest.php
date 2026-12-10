@@ -838,7 +838,7 @@ class QuestBaseResponse extends TemplateResponse implements ICache
         if ($this->rewardsScaler)
             $this->rewardsScaler += array(
                 'minLevel' => $_minLevel,
-                'maxLevel' => $_level < 0 ? MAX_LEVEL : $_minLevel
+                'maxLevel' => $this->rewardMaxLevel()
             );
 
 
@@ -928,6 +928,12 @@ class QuestBaseResponse extends TemplateResponse implements ICache
         parent::generate();
     }
 
+    private function rewardMaxLevel() : int
+    {
+        $level = $this->subject->getField('level');
+        return $level < 0 ? MAX_LEVEL : min(MAX_LEVEL, max($this->subject->getField('minLevel'), $level));
+    }
+
     private function createRewards() : ?array
     {
         $rewards = [[], [], [], false];                     // [spells, items, choice, hasMoney]
@@ -950,10 +956,7 @@ class QuestBaseResponse extends TemplateResponse implements ICache
             /* NOTE!
              * Money should also scale according to QuestMoneyReward.db2 (same structure as QuestXP.dbc, using rewardMoneyId from quest_template), but its NYI by TC
              */
-            if ($this->subject->getField('level') < 0)
-                $this->rewardsScaler['coin']['levels'] = array_fill_keys(range($minLevel, MAX_LEVEL), max(0, $questMoney));
-            else
-                $this->rewardsScaler['coin']['levels'] = [$minLevel => max(0, $questMoney)];
+            $this->rewardsScaler['coin']['levels'] = array_fill_keys(range($minLevel, $this->rewardMaxLevel()), max(0, $questMoney));
         }
 
         // itemChoices
@@ -1140,7 +1143,7 @@ class QuestBaseResponse extends TemplateResponse implements ICache
             if ($this->subject->getField('level') < 0)
                 $this->rewardsScaler['xp']['levels'] = DB::Aowow()->selectCol('SELECT `id` AS ARRAY_KEY, %n FROM ::questxp WHERE `id` BETWEEN %i AND %i', 'field'.(++$rewardEntry), $minLevel, MAX_LEVEL) ?: [];
             else
-                $this->rewardsScaler['xp']['levels'] = [$minLevel => $this->subject->getField('rewardXP')];
+                $this->rewardsScaler['xp']['levels'] = array_fill_keys(range($minLevel, $this->rewardMaxLevel()), $this->subject->getField('rewardXP'));
         }
 
         // honor points

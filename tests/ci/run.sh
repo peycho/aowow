@@ -72,6 +72,7 @@ PY
     php tests/retirement.php
     ;;
   javascript)
+    php tests/quest-scaling.php | node tests/quest-scaling.mjs
     node tests/security-turnstile.mjs
     node tests/site-sounds.mjs
     node tests/external-links.mjs
