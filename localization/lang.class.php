@@ -388,7 +388,10 @@ class Lang
     public static function getRequiredItems(int $class, int $mask, bool $short = true) : string
     {
         if (!in_array($class, [ITEM_CLASS_MISC, ITEM_CLASS_ARMOR, ITEM_CLASS_WEAPON]))
-            return '';
+        {
+            $subclasses = self::exist('item', 'subClass', (string)$class, '1');
+            return is_array($subclasses) ? self::concat(array_filter(array_intersect_key($subclasses, Util::mask2bits($mask))), self::CONCAT_NONE) : '';
+        }
 
         // not checking weapon / armor here. It's highly unlikely that they overlap
         if ($short)
@@ -408,13 +411,15 @@ class Lang
             foreach (self::spell('subClassMasks') as $m => $str)
                 if ($mask == $m)
                     return $str;
+
+            $strs = self::spell($class == ITEM_CLASS_ARMOR ? 'armorSubClass' : 'weaponSubClass');
         }
 
         if ($class == ITEM_CLASS_MISC)                      // yeah hardcoded.. sue me!
             return self::spell('cat', -5, 0);
 
-        $strs = self::spell($class == ITEM_CLASS_ARMOR ? 'armorSubClass' : 'weaponSubClass');
-        $tmp  = array_intersect_key($strs, Util::mask2bits($mask));
+        $strs ??= self::spell($class == ITEM_CLASS_ARMOR ? 'armorSubClass' : 'weaponSubClass');
+        $tmp = array_filter(array_intersect_key($strs, Util::mask2bits($mask)));
 
         if (!$tmp && $class == ITEM_CLASS_ARMOR)
             return self::spell('cat', -11, 1, 8);

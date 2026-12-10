@@ -46,6 +46,7 @@ PY
     php tests/security-upstream-profiles.php
     php tests/security-upstream-november-profiles.php
     php tests/security-upstream-november-ui.php
+    php tests/upstream-december.php
     php tests/spawn-transports.php
     php tests/spawn-generation.php
     php tests/loot-difficulties.php
@@ -73,6 +74,7 @@ PY
     ;;
   javascript)
     php tests/quest-scaling.php | node tests/quest-scaling.mjs
+    node tests/upstream-december.mjs
     node tests/security-turnstile.mjs
     node tests/site-sounds.mjs
     node tests/external-links.mjs
@@ -152,6 +154,7 @@ PY
     AOWOW_TEST_DATABASE=aowow_security_test_screenshots php tests/security-screenshot-completion.php
     AOWOW_TEST_DATABASE=aowow_security_test_updates php tests/security-updates.php
     AOWOW_TEST_DATABASE=aowow_security_test_spawns php tests/spawn-migration-sql.php
+    AOWOW_TEST_DATABASE=aowow_security_test_spawns php tests/zone-quest-visibility-sql.php
     AOWOW_TEST_DATABASE=aowow_security_test_legacy php tests/legacy-updates.php
     AOWOW_TEST_DATABASE=aowow_security_test_schema php tests/schema-validator-sql.php
     AOWOW_TEST_DATABASE=aowow_security_test_reconciliation php tests/schema-reconciliation.php

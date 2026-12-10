@@ -128,6 +128,9 @@ SQL;
     $variant = str_replace(['int(10)', 'tinyint(1)', 'DEFAULT 0.00', 'DEFAULT NULL', 'utf8 ', 'utf8_unicode_ci', ' (`id` >= 1)', 'USING BTREE', 'ON DELETE RESTRICT', "COMMENT='ignored'"],
         ['int', 'tinyint', "DEFAULT '0'", '', 'utf8mb3 ', 'utf8mb3_unicode_ci', ' ((`id` >= 1))', '', 'ON DELETE NO ACTION', 'AUTO_INCREMENT=981'], $ddl);
     check(SchemaValidator::differences($expected, table($variant)) === [], 'Widths, quoted numeric defaults, nullable defaults, utf8 aliases, FK rules and generated-expression wrappers normalize');
+    $timestamp = "CREATE TABLE `aowow_clock` (`changed` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";
+    check(SchemaValidator::differences(table($timestamp), table(str_replace('CURRENT_TIMESTAMP', 'CURRENT_TIMESTAMP()', $timestamp))) === [], 'Timestamp function spellings normalize');
+    check(in_array(['column changed', 'on update differs'], SchemaValidator::differences(table($timestamp), table(str_replace(' ON UPDATE CURRENT_TIMESTAMP', '', $timestamp))), true), 'Automatic timestamp update drift is detected');
     $literal = "CREATE TABLE `aowow_literal` (`description` text NOT NULL DEFAULT '', `count` int NOT NULL DEFAULT -1) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";
     foreach (["DEFAULT (_utf8mb4'')", "DEFAULT _utf8mb4''", "DEFAULT ('')"] as $default)
         check(SchemaValidator::differences(table($literal), table(str_replace(["DEFAULT ''", 'DEFAULT -1'], [$default, 'DEFAULT (-1)'], $literal))) === [], 'MySQL literal/charset introducers and negative parenthesized defaults normalize');

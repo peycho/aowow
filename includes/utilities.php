@@ -979,6 +979,10 @@ abstract class Util
 
     public static function mask2bits(int $bitmask, int $offset = 0) : array
     {
+        // Interpret negative client masks as unsigned 32-bit values; PHP shifts signed integers arithmetically.
+        if ($bitmask < 0)
+            $bitmask &= 0xFFFFFFFF;
+
         $bits = [];
         for ($i = 0; $bitmask; ++$i, $bitmask >>= 1)
             if ($bitmask & 1)

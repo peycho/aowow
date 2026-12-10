@@ -349,7 +349,7 @@ final class SchemaValidator
         $numeric = in_array($type, ['tinyint', 'smallint', 'mediumint', 'int', 'bigint', 'float', 'double', 'decimal'], true);
         if (in_array($type, ['tinyint', 'smallint', 'mediumint', 'int', 'bigint'], true)) $size = [];
         $out = ['type' => [$type, $size], 'unsigned' => false, 'nullable' => true, 'default' => null,
-            'auto increment' => false, 'charset' => null, 'collation' => null, 'generated' => null];
+            'auto increment' => false, 'on update' => null, 'charset' => null, 'collation' => null, 'generated' => null];
         if (in_array($type, ['char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext', 'enum', 'set'], true))
         {
             $out['charset'] = $table['charset']; $out['collation'] = $table['collation'];
@@ -366,6 +366,13 @@ final class SchemaValidator
                     $out['nullable'] = false; break;
                 case 'NULL': break;
                 case 'AUTO_INCREMENT': $out['auto increment'] = true; break;
+                case 'ON':
+                    if (($tokens[$i++][1] ?? '') !== 'UPDATE' || ($tokens[$i++][1] ?? '') !== 'CURRENT_TIMESTAMP')
+                        throw new \RuntimeException('Unsupported column update expression.');
+                    if (($tokens[$i] ?? null) === ['symbol', '('] && self::group($tokens, $i))
+                        throw new \RuntimeException('Unsupported column update expression.');
+                    $out['on update'] = 'CURRENT_TIMESTAMP';
+                    break;
                 case 'COMMENT': ++$i; break;
                 case 'CHARACTER':
                     if (($tokens[$i++][1] ?? '') !== 'SET') throw new \RuntimeException('Unsupported column character set.');
@@ -396,6 +403,8 @@ final class SchemaValidator
                         $value = [$value[1]];
                     }
                     if (!$value || count($value) > 2) throw new \RuntimeException('Unsupported column default.');
+                    if ($value === [['word', 'CURRENT_TIMESTAMP']] && ($tokens[$i] ?? null) === ['symbol', '('] && self::group($tokens, $i))
+                        throw new \RuntimeException('Unsupported timestamp default.');
                     $hasDefault = true;
                     if ($value === [['word', 'NULL']]) $out['default'] = null;
                     else if ($numeric)
