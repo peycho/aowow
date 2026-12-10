@@ -2,6 +2,8 @@
 
 # AoWoW
 
+[![CodeQL](https://github.com/peycho/aowow/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/peycho/aowow/actions/workflows/github-code-scanning/codeql) [![Security tests](https://github.com/peycho/aowow/actions/workflows/security-tests.yml/badge.svg)](https://github.com/peycho/aowow/actions/workflows/security-tests.yml)
+
 This is the maintained [peycho/aowow](https://github.com/peycho/aowow) fork of
 AoWoW, a World of Warcraft database application for version 3.3.5 (build 12340).
 External contributions target `master`; see the [contributor guide](CONTRIBUTING.md).
